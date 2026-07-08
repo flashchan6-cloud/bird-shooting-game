@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcade M870 Cartoon Hunter</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #111;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 500px;
+            background: linear-gradient(to bottom, #7cd6ff 0%, #bde9ff 70%, #68b030 70%, #519420 100%);
+            border: 4px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: none;
+        }
+
+        /* UI Overlay */
+        .ui-panel {
+            position: absolute;
+            top: 15px;
+            padding: 8px 15px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            font-weight: bold;
+            font-size: 1.1rem;
+            border-radius: 4px;
+            pointer-events: none;
+        }
+
+        #score-board { left: 15px; }
+        #ammo-board { right: 15px; }
+        
+        #reload-prompt {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ff3333;
+            font-size: 2rem;
+            font-weight: bold;
+            text-shadow: 2px 2px #000;
+            display: none;
+            pointer-events: none;
+            animation: blink 0.5s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        /* Game Elements */
+        .bird {
+            position: absolute;
+            font-size: 40px;
+            line-height: 1;
+            white-space: nowrap;
+            transition: transform 0.1s linear;
+            pointer-events: none;
+        }
+
+        .feather {
+            position: absolute;
+            font-size: 15px;
+            pointer-events: none;
+            animation: floatAway 0.8s ease-out forwards;
+        }
+
+        @keyframes floatAway {
+            0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+            100% { transform: translate(var(--dx), var(--dy)) rotate(360deg); opacity: 0; }
+        }
+
+        /* Gun Reticle & Flash */
+        #crosshair {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border: 3px dashed rgba(255, 0, 0, 0.7);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 0, 0, 0.7);
+        }
+        #crosshair::before { top: 27px; left: 0; width: 54px; height: 2px; }
+        #crosshair::after { top: 0; left: 27px; width: 2px; height: 54px; }
+
+        #muzzle-flash {
+            position: absolute;
+            width: 140px;
+            height: 140px;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,215,0,0.9) 30%, rgba(255,69,0,0) 70%);
+            border-radius: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            pointer-events: none;
+            z-index: 99;
+        }
+
+        .flash-active {
+            animation: flashAnim 0.12s ease-out;
+        }
+
+        @keyframes flashAnim {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.3); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+        }
+
+        /* Cartoon M870 Vector Model */
+        #m870-shotgun {
+            position: absolute;
+            bottom: -30px;
+            left: 55%;
+            width: 70px;
+            height: 240px;
+            transform-origin: bottom center;
+            transform: translateX(-50%);
+            pointer-events: none;
+            z-index: 98;
+        }
+
+        /* Gun Components */
+        .gun-receiver {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 120px;
+            background: #ff7700; /* Bright cartoon orange base */
+            border: 5px solid #222;
+            border-radius: 12px 12px 0 0;
+        }
+
+        .gun-barrel {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 26px;
+            height: 110px;
+            background: #334155; /* Solid dark grey metal */
+            border: 4px solid #1e293b;
+            border-radius: 6px 6px 0 0;
+        }
+
+        .gun-pump {
+            position: absolute;
+            bottom: 105px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 42px;
+            height: 55px;
+            background: #a16207; /* Stylized wooden brown pump handle */
+            border: 4px solid #451a03;
+            border-radius: 8px;
+            transition: bottom 0.15s ease-in-out;
+        }
+
+        .gun-magazine-tube {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 18px;
+            height: 75px;
+            background: #475569;
+            border-left: 3px solid #1e293b;
+            border-right: 3px solid #1e293b;
+            z-index: -1;
+        }
+
+        /* Animations */
+        .recoil {
+            animation: kick 0.25s ease-out;
+        }
+
+        @keyframes kick {
+            0% { transform: translateX(-50%) translateY(60px) scaleY(0.9) rotate(-4deg); }
+            40% { transform: translateX(-50%) translateY(75px) scaleY(0.85) rotate(2deg); }
+            100% { transform: translateX(-50%) translateY(0) scaleY(1) rotate(0deg); }
+        }
+
+        /* Pump action simulation during reload */
+        .pump-action {
+            animation: pumpCycle 0.6s ease-in-out forwards;
+            animation-delay: 0.2s;
+        }
+
+        @keyframes pumpCycle {
+            0%, 100% { bottom: 105px; }
+            50% { bottom: 70px; } /* Pulls backward toward the receiver */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- UI -->
+        <div id="score-board" class="ui-panel">SCORE: 0 <br><span style="font-size: 0.75rem; color:#aaa;">ACCURACY: 100%</span></div>
+        <div id="ammo-board" class="ui-panel">SHELLS: 5 / 5<br><span style="font-size: 0.75rem; color:#ffb700;">[R] TO RELOAD</span></div>
+        <div id="reload-prompt">OUT OF AMMO! PRESS R</div>
+
+        <!-- FX -->
+        <div id="crosshair"></div>
+        <div id="muzzle-flash"></div>
+        
+        <!-- Cartoon M870 Gun Layout -->
+        <div id="m870-shotgun">
+            <div class="gun-barrel"></div>
+            <div class="gun-magazine-tube"></div>
+            <div id="pump-handle" class="gun-pump"></div>
+            <div class="gun-receiver"></div>
+        </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const crosshair = document.getElementById('crosshair');
+        const flash = document.getElementById('muzzle-flash');
+        const gun = document.getElementById('m870-shotgun');
+        const pump = document.getElementById('pump-handle');
+        const scoreBoard = document.getElementById('score-board');
+        const ammoBoard = document.getElementById('ammo-board');
+        const reloadPrompt = document.getElementById('reload-prompt');
+
+        // Game State - Upgraded M870 to 5-Shell Capacity
+        let score = 0;
+        let totalShots = 0;
+        let hits = 0;
+        let ammo = 5; 
+        let maxAmmo = 5;
+        let isReloading = false;
+        let birds = [];
+        
+        // Track gun orientation aiming at cursor
+        container.addEventListener('mousemove', (e) => {
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            
+            crosshair.style.left = `${x}px`;
+            crosshair.style.top = `${e.clientY - rect.top}px`;
+
+            const angle = (x - rect.width / 2) / 14;
+            if(!gun.classList.contains('recoil')) {
+                gun.style.transform = `translateX(-50%) rotate(${angle}deg)`;
+            }
+        });
+
+        // Fire Mechanic
+        container.addEventListener('mousedown', (e) => {
+            if (isReloading) return;
+            
+            if (ammo <= 0) {
+                reloadPrompt.style.display = 'block';
+                return;
+            }
+
+            const rect = container.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            ammo--;
+            totalShots++;
+            updateUI();
+
+            // Muzzle Flash
+            flash.style.left = `${mouseX}px`;
+            flash.style.top = `${mouseY}px`;
+            flash.classList.remove('flash-active');
+            void flash.offsetWidth; 
+            flash.add = flash.classList.add('flash-active');
+
+            // Gun Kickback
+            gun.classList.remove('recoil');
+            void gun.offsetWidth; 
+            gun.classList.add('recoil');
+            setTimeout(() => gun.classList.remove('recoil'), 250);
+
+            // Hit Detection
+            const spreadRadius = 60; 
+            let hitTarget = false;
+
+            birds.forEach((bird) => {
+                if (bird.isDead) return;
+
+                const birdRect = bird.element.getBoundingClientRect();
+                const containerRect = container.getBoundingClientRect();
+                
+                const birdX = (birdRect.left - containerRect.left) + (birdRect.width / 2);
+                const birdY = (birdRect.top - containerRect.top) + (birdRect.height / 2);
+
+                const distance = Math.hypot(mouseX - birdX, mouseY - birdY);
+
+                if (distance <= spreadRadius) {
+                    damageBird(bird);
+                    hitTarget = true;
+                }
+            });
+
+            if (hitTarget) hits++;
+            updateUI();
+
+            if (ammo === 0) {
+                reloadPrompt.style.display = 'block';
+            }
+        });
+
+        // Keyboard Reload Trigger
+        window.addEventListener('keydown', (e) => {
+            if ((e.key === 'r' || e.key === 'R') && ammo < maxAmmo && !isReloading) {
+                reload();
+            }
+        });
+
+        function reload() {
+            isReloading = true;
+            reloadPrompt.style.display = 'none';
+            ammoBoard.innerHTML = `PUMPING...<br><span style="font-size: 0.75rem; color:#ffb700;">WAIT</span>`;
+            
+            // Trigger the wood handle sliding mechanical movement
+            pump.classList.add('pump-action');
+            
+            setTimeout(() => {
+                ammo = maxAmmo;
+                isReloading = false;
+                pump.classList.remove('pump-action');
+                updateUI();
+            }, 800);
+        }
+
+        function updateUI() {
+            const accuracy = totalShots === 0 ? 100 : Math.round((hits / totalShots) * 100);
+            scoreBoard.innerHTML = `SCORE: ${score} <br><span style="font-size: 0.75rem; color:#aaa;">ACCURACY: ${accuracy}%</span>`;
+            
+            if (!isReloading) {
+                ammoBoard.innerHTML = `SHELLS: ${ammo} / ${maxAmmo}<br><span style="font-size: 0.75rem; color:#ffb700;">[R] TO RELOAD</span>`;
+            }
+        }
+
+        // Target Mechanics
+        class Bird {
+            constructor() {
+                this.element = document.createElement('div');
+                this.element.className = 'bird';
+                
+                this.isLeft = Math.random() > 0.5;
+                this.x = this.isLeft ? -60 : 820;
+                this.y = Math.random() * 230 + 40; 
+                this.speedX = (Math.random() * 3.5 + 2) * (this.isLeft ? 1 : -1);
+                this.speedY = (Math.random() - 0.5) * 2;
+                
+                this.isDead = false;
+                this.element.textContent = '🦆';
+                this.element.style.transform = `scaleX(${this.isLeft ? -1 : 1})`;
+                
+                container.appendChild(this.element);
+                this.updatePosition();
+            }
+
+            updatePosition() {
+                this.element.style.left = `${this.x}px`;
+                this.element.style.top = `${this.y}px`;
+            }
+
+            move() {
+                if (this.isDead) {
+                    this.speedY += 0.5; 
+                    this.y += this.speedY;
+                    this.element.style.transform = `scaleX(${this.isLeft ? -1 : 1}) rotate(180deg) scale(0.9)`;
+                } else {
+                    this.x += this.speedX;
+                    this.y += this.speedY;
+                    
+                    if (Math.floor(this.x / 15) % 2 === 0) {
+                        this.element.textContent = '🦅';
+                    } else {
+                        this.element.textContent = '🦆';
+                    }
+                }
+                this.updatePosition();
+            }
+        }
+
+        function damageBird(bird) {
+            bird.isDead = true;
+            bird.speedX = 0;
+            bird.speedY = -3; 
+            score += 100;
+            
+            for (let i = 0; i < 6; i++) {
+                const feather = document.createElement('div');
+                feather.className = 'feather';
+                feather.textContent = '🪶';
+                feather.style.left = `${bird.x + 15}px`;
+                feather.style.top = `${bird.y + 15}px`;
+                
+                const dx = (Math.random() - 0.5) * 160;
+                const dy = (Math.random() - 0.2) * 130;
+                feather.style.setProperty('--dx', `${dx}px`);
+                feather.style.setProperty('--dy', `${dy}px`);
+                
+                container.appendChild(feather);
+                setTimeout(() => feather.remove(), 800);
+            }
+        }
+
+        function spawnLoop() {
+            if (birds.length < 4) { 
+                birds.push(new Bird());
+            }
+            setTimeout(spawnLoop, Math.random() * 1400 + 700);
+        }
+
+        function engineLoop() {
+            for (let i = birds.length - 1; i >= 0; i--) {
+                const bird = birds[i];
+                bird.move();
+
+                if (bird.y > 520 || bird.x < -100 || bird.x > 900) {
+                    bird.element.remove();
+                    birds.splice(i, 1);
+                }
+            }
+            requestAnimationFrame(engineLoop);
+        }
+
+        spawnLoop();
+        engineLoop();
+    </script>
+</body>
+</html>
